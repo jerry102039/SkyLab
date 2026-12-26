@@ -129,6 +129,27 @@ async def test_on_task_writes_success_and_failure(
     assert warned == [True]
 
 
+async def test_on_task_success_clears_previous_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """成功後舊錯誤要清掉，否則健康頁會把已恢復的任務永遠標著紅字舊錯誤。"""
+    redis = _AsyncRedis()
+    _use_redis(monkeypatch, redis)
+    observer = heartbeat_service.HeartbeatObserver("scheduler", interval_seconds=60)
+
+    await observer.on_task(
+        "a", ok=False, duration_seconds=0.1, error=RuntimeError("boom")
+    )
+    assert heartbeat_service._memory.tasks[("scheduler", "a")]["last_error"] == (
+        "RuntimeError: boom"
+    )
+
+    redis.calls.clear()
+    await observer.on_task("a", ok=True, duration_seconds=0.1, error=None)
+    assert "last_error" not in heartbeat_service._memory.tasks[("scheduler", "a")]
+    assert redis.calls[0][2]["mapping"]["last_error"] == ""
+
+
 def test_coerce_handles_bad_values() -> None:
     out = heartbeat_service._coerce(
         {

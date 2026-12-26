@@ -163,6 +163,9 @@ class HeartbeatObserver:
             if ok:
                 entry["last_success_at"] = now
                 entry["consecutive_failures"] = 0
+                # 成功就清掉舊錯誤：否則健康頁會把已恢復的任務永遠標著
+                # 上一輪失敗的紅字，誤導成還在壞
+                entry.pop("last_error", None)
             else:
                 entry["last_failure_at"] = now
                 entry["last_error"] = _format_error(error)
@@ -190,6 +193,8 @@ class HeartbeatObserver:
             if ok:
                 base["last_success_at"] = now
                 base["consecutive_failures"] = 0
+                # 與記憶體版一致：成功就清掉舊錯誤（空字串在讀取端換成 None）
+                base["last_error"] = ""
                 pipe.hset(key, mapping=base)
             else:
                 base["last_failure_at"] = now
