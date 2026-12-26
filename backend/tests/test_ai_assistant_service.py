@@ -1518,6 +1518,28 @@ def test_enrolment_is_only_looked_up_for_teachers_with_a_database(
     assert service.teacher_takes_courses(None, _user(UserRole.teacher)) is False
 
 
+def test_teacher_enrolment_check_releases_the_read_transaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """查完修課名單就還連線：模型串流可能跑數十秒，不能抱著交易等。"""
+    from sqlmodel import Session, SQLModel, create_engine
+
+    monkeypatch.setattr(
+        service.course_service,
+        "has_student_classes",
+        lambda session, *, user_id: True,
+    )
+    released: list[Any] = []
+    monkeypatch.setattr(
+        service, "end_read_transaction", lambda session: released.append(session)
+    )
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        assert service.teacher_takes_courses(session, _user(UserRole.teacher)) is True
+    assert released == [session]
+
+
 def test_a_teacher_turn_contains_no_learner_or_admin_pages() -> None:
     """沒修課的老師側欄沒有課程頁，助手也不帶他過去。"""
     turn = _assert_turn_only_exposes_what_the_role_may_see(UserRole.teacher)

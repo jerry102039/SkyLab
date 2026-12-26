@@ -145,9 +145,11 @@ services:
   # -------------------------
   # PgBouncer（連線池）
   # -------------------------
-  # backend 的 SQLAlchemy pool 上限 50、worker 再一份，直接打 Postgres 很快就
+  # backend 的 SQLAlchemy pool 上限 60、worker 再一份，直接打 Postgres 很快就
   # 撞 max_connections；PgBouncer 以 transaction pooling 把幾百條客戶端連線
-  # 收斂成幾十條 server 連線。程式碼層的配合：
+  # 收斂成幾十條 server 連線。server 池（DEFAULT_POOL_SIZE 60）要 ≥ backend
+  # 客戶端池上限，否則客戶端拿到連線後還要在這裡等 server 連線，觸發
+  # query_wait_timeout；RESERVE_POOL_SIZE 給 worker 尖峰與直連工具。程式碼層的配合：
   #   - advisory lock 一律用 *_xact_* 版本（交易結束自動釋放，不會殘留在
   #     回到池裡的 server 連線上）
   #   - 不用 SET／LISTEN／temp table 等跨交易的 session 狀態
@@ -169,8 +171,8 @@ services:
       AUTH_TYPE: scram-sha-256
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 500
-      DEFAULT_POOL_SIZE: 25
-      MIN_POOL_SIZE: 5
+      DEFAULT_POOL_SIZE: 60
+      MIN_POOL_SIZE: 10
       RESERVE_POOL_SIZE: 10
       RESERVE_POOL_TIMEOUT: 3
       MAX_DB_CONNECTIONS: 150

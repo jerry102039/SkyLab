@@ -68,7 +68,7 @@ from app.ai.monitoring import (
 from app.ai.role_contracts import AdherenceReason, OutputMode, RoleContract
 from app.ai.system_config import system_ai_config, system_ai_env
 from app.ai.utils import strip_think_tags
-from app.core.db import engine
+from app.core.db import end_read_transaction, engine
 from app.core.i18n import translate
 from app.infrastructure.ai import VLLMRequestProfile
 from app.infrastructure.ai.assistant import client as assistant_client
@@ -248,7 +248,13 @@ def teacher_takes_courses(session: Session | None, user: User) -> bool:
     """
     if session is None or resolve_user_role(user) is not UserRole.teacher:
         return False
-    return course_service.has_student_classes(session, user_id=user.id)
+    enrolled = course_service.has_student_classes(session, user_id=user.id)
+    # 模型串流可能跑數十秒：查完名單就結束讀取交易還連線，後續工具與用量
+    # 紀錄都自己開連線，不需要抱著請求的 session 等。離線測試的替身不是
+    # 真實 Session，不套用。
+    if isinstance(session, Session):
+        end_read_transaction(session)
+    return enrolled
 
 
 def _build_turn(
